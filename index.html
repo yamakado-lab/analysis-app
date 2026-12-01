@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PL Colorimetry</title>
+  <link rel="stylesheet" href="style.css?v=cie-label-two-line-1">
+  <script src="https://cdn.plot.ly/plotly-2.27.0.min.js"></script>
+</head>
+<body>
+
+<header>
+  <h1>PL Colorimetry <small>CIE 1931 </small></h1>
+</header>
+
+<main>
+  <aside id="sidebar" aria-label="解析機能">
+    <nav class="sidebar-rail" aria-label="解析パネル">
+      <button class="rail-button" type="button" data-sidebar-view="import" aria-label="スペクトル読み込み" title="スペクトル読み込み" aria-controls="sidebarDrawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-4 4 4-4 4 4"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>
+      </button>
+      <button class="rail-button" type="button" data-sidebar-view="datasets" aria-label="読み込み済みデータ" title="読み込み済みデータ" aria-controls="sidebarDrawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16M4 12h16M4 18.5h16"/><circle cx="8" cy="5.5" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="10" cy="18.5" r="2"/></svg>
+      </button>
+      <button class="rail-button" type="button" data-sidebar-view="stokes" aria-label="ストークスシフト" title="ストークスシフト" aria-controls="sidebarDrawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16M6 15l4-5 3 2 5-7"/><circle cx="6" cy="15" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="13" cy="12" r="1"/><circle cx="18" cy="5" r="1"/></svg>
+      </button>
+      <button class="rail-button" type="button" data-sidebar-view="export" aria-label="エクスポート" title="エクスポート" aria-controls="sidebarDrawer">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4"/><path d="M5 15v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+      </button>
+    </nav>
+    <div class="sidebar-drawer" id="sidebarDrawer" aria-label="解析設定" hidden>
+      <div class="drawer-heading">
+        <h2 id="drawerTitle">スペクトル読み込み</h2>
+        <button id="sidebarClose" class="drawer-close" type="button" aria-label="サイドパネルを閉じる" title="閉じる">×</button>
+      </div>
+      <div class="sidebar-content">
+        <section class="sidebar-view" data-sidebar-panel="import" aria-label="スペクトル読み込み">
+          <label class="import-target-label">読み込み先の図
+            <select id="importPlotTarget" aria-label="読み込み先の図"></select>
+          </label>
+          <label class="file-label">
+            ファイルを開く（複数選択可・CSV / JASCO .txt / 測定アプリCSV）
+            <input type="file" id="fileInput" accept=".csv,.txt,.tsv,text/*" multiple>
+          </label>
+          <div class="btn-row">
+            <button id="sampleBtn" class="btn btn-sub">サンプル</button>
+            <button id="clearBtn" class="btn btn-sub">全クリア</button>
+          </div>
+        </section>
+        <section class="sidebar-view" data-sidebar-panel="datasets" aria-label="読み込み済みデータ" hidden>
+          <h3 class="drawer-section-title">読み込み済み <span id="dsCount"></span></h3>
+          <div id="dsList" class="ds-list"></div>
+        </section>
+        <section class="sidebar-view" data-sidebar-panel="stokes" aria-label="ストークスシフト" hidden>
+          <h3 class="drawer-section-title">ストークスシフト</h3>
+          <div id="stokesPanel" class="stokes-panel"></div>
+        </section>
+        <section class="sidebar-view" data-sidebar-panel="export" aria-label="エクスポート" hidden>
+          <h3 class="drawer-section-title">エクスポート</h3>
+          <div class="btn-row dl-row">
+            <button id="copyPlotAppBtn" class="btn btn-copy">コピー</button>
+          </div>
+          <div class="btn-row dl-row export-grid">
+            <button id="dlSvgBtn" class="btn btn-sub">CIE SVG</button>
+            <button id="dlPdfBtn" class="btn btn-sub">CIE PDF</button>
+            <button id="dlDataCsvBtn" class="btn btn-sub">データCSV</button>
+            <button id="dlMahalanobisCsvBtn" class="btn btn-sub">解析特徴量CSV</button>
+          </div>
+          <p class="note">スペクトルとCIE座標を試料・波長ごとのCSVで保存します。</p>
+          <p class="note">解析特徴量CSVはPLと吸収を別ファイルで出力します。条件 / 群を入力するとNotebookで群列に使えます。</p>
+        </section>
+      </div>
+      <div id="status" class="status-line" aria-live="polite">ファイルを開くと複数スペクトルを重ねられます。</div>
+    </div>
+  </aside>
+
+  <section id="viewer">
+
+    <div class="workspace-tabbar" aria-label="メイン画面タブ">
+      <div id="workspaceTabList" class="workspace-tab-list" role="tablist" aria-label="開いている画面"></div>
+      <div class="workspace-tab-actions">
+        <button id="addWorkspaceTabBtn" class="workspace-add-tab" type="button" aria-label="新しいタブ" title="新しいタブ">+</button>
+      </div>
+    </div>
+
+    <section class="plot-section">
+      <div class="card-label">
+        <span>スペクトル図</span>
+        <button id="addPlotBtn" class="btn btn-sub add-plot-btn" type="button">＋ 図を追加</button>
+      </div>
+      <div id="plotCollection" class="plot-collection"></div>
+    </section>
+
+    <!-- 右上：CIE色度図 -->
+    <div class="view-card expandable" id="cieCard">
+      <div class="card-label">
+        <span>CIE 1931 色度図</span>
+        <div class="cie-card-controls">
+          <label class="fig-toggle" title="白丸と引き出し線ラベルを使う">
+            <input type="checkbox" id="figureModeToggle">
+            作図モード
+          </label>
+          <label class="fig-toggle" title="ラベルを化合物名と色座標の2行で表示">
+            <input type="checkbox" id="figureTwoLineToggle">
+            2段ラベル
+          </label>
+        </div>
+      </div>
+      <div class="cie-wrap">
+        <svg id="cie-svg" version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 530">
+          <defs>
+            <path id="border"
+              d="M150,473C147,473 145,471 142,469C135,462 129,455 124,446C121,441 118,436 116,431C113,424 110,416 107,408C103,396 99,385 95,373C86,339 77,298 72,264C66,226 61,179 62,141C63,118 65,81 80,60C84,54 91,50 98,49C105,48 112,51 118,53C140,60 160,76 178,90C236,135 287,191 339,243C360,264 380,284 401,305C409,313 417,321 426,329C428,332 430,334 433,337C434,337 434,338 435,339C435,339 436,340 436,340" />
+            <filter id="dot-shadow" x="-30%" y="-30%" width="160%" height="160%">
+              <feDropShadow dx="2" dy="2" stdDeviation="2" flood-color="#333" flood-opacity="0.4"/>
+            </filter>
+            <marker id="fig-arrow" viewBox="0 0 10 10" refX="9" refY="5"
+              markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse">
+              <path d="M 0 0 L 10 5 L 0 10 z" fill="#111"/>
+            </marker>
+          </defs>
+          <clipPath id="clipborder"><use href="#border" /></clipPath>
+          <use stroke="black" stroke-width="4" fill="none" href="#border" />
+          <g clip-path="url(#clipborder)">
+            <filter id="blur"><feGaussianBlur stdDeviation="0.5" /></filter>
+            <image width="27" height="28" filter="url(#blur)"
+              href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABsAAAAcCAIAAAAfs1O6AAAAAXNSR0IArs4c6QAAA7tJREFUeF591cuKHFUYwPH/d+rUpaenZ5JMLkaMuBAJQly5EeJCtz6M+AC+khvxIbIw4AVMAsEQJ5kkM+mpnumu7rqdz65zOHQxgvCnqCqoX38f1XQL+gsALTRQwwYquIRzOIHH3/HkM/gQbsF1uKbMlKljryfvyDpsS9JgtrVIi0UNgCQwzsYywMS7KVhIdci6oaTDxCSIkACgEbpSGkV/raShwPVe9FCIJn48muB1346LM4aLUBwwcF40DdKAP5r4cETHXBSTEZ/5AdMe25F4a8SNZ8T+t6uikoXCgHE0qaEOxyjuUB0vl43FFPJtSu5I4/s1NSZyxBODBiimV7ic8MqjmPVerDEbZAOjYzgJECgIoODAoxEhDlgohSNvd5ysI9dAqMWgCTpeOUOj5Z0jHuYcTpRtRUdaY9eYakgqqAaXyrceMuNliSv7im0Zk5t8co2vpnw67Ska0jVmNcQSWQ2xrdqhCT9+DwZklwiAOGge4h6Qf0xx1x3caPYmyxO7wFx6bumttW/jq2EziD9E0SAmnCOAIt3XmPtbUfM7XX6wKrJylsyPWSAXEMTqKmpxFkAUHDpGFeoPSI6or7v9WV1kl2JKlUXC+Z8sy0Gpfa2vC4UXAqh6IkEckgwZ8wC9w+wmzfV2NblMkrKVsqHsKYXF31THnov1Xuyx9BaIa/pIMT2afm7y2/RHrp1VF+l5I/OVzNect5z3LISLnNVz2gDtilsDeBS8C+I+Qm+i19omnztzNpWzKfN93teUHaWjhDJl/gTHOEtnxyAICio4ua1y4HRSrZN3Be9yTgvOJsy3bsu840x5Ba9n0EdPwVm6BAiKvyP0hla+rc2Bo2jVLFveWN5kbN3TCWcbThtetTwXmELnC2jvxdaAh0KdUAuV3Ktkr8XWjguj7ywnGW+35RwX/NGA8VzrC2IXxSbxInQ7jnO5sSKvMRWUom8TfW35J5VHGW4K5r9fnCj2diCAXmiFmoFbyL0TZhuyFeYSPYVjw++WNwXsg0ACqa8NXRENQMtAr+FCOOX+a/ZW2BI5hWeiT42SCYXSCRpQXwM20MTFDWuGKmEJC+E9vOTWS4pn2F/V/AxPcSRKqmThNxeK/8myFoANrIQS3sJfHL6geEwBFgUUo7tNs/hFAST+URroIPFbV16s4IIw4Bc/cQsOIQcTn1QS9QsKveIEBUaoQBK3rhi6JAzIb3wJRzCFDDUAKEIYE+tLNc7rS8MxZFkCccAXfPOIuzCDHLVxRkXUbxdQoSdOSlwiZv4FiZsWgB+yll0AAAAASUVORK5CYII="
+              transform="translate(36,35.8) scale(16)"></image>
+          </g>
+          <path stroke="black" stroke-width="2" stroke-linecap="square" fill="none"
+            d="M60,15l0,461l410,0M60,476l0,4M86,476l0,4M111,476l0,4M137,476l0,4M162,476l0,4M188,476l0,4M214,476l0,4M239,476l0,4M265,476l0,4M290,476l0,4M316,476l0,4M342,476l0,4M367,476l0,4M393,476l0,4M418,476l0,4M444,476l0,4M470,476l0,4M60,476l-4,0M60,450l-4,0M60,425l-4,0M60,399l-4,0M60,373l-4,0M60,348l-4,0M60,322l-4,0M60,297l-4,0M60,271l-4,0M60,245l-4,0M60,220l-4,0M60,194l-4,0M60,169l-4,0M60,143l-4,0M60,117l-4,0M60,92l-4,0M60,66l-4,0M60,41l-4,0M60,15l-4,0" />
+          <g font-family="Times, serif" font-size="19" fill="black">
+            <g text-anchor="middle">
+              <text x="264.8" y="515.8" font-style="italic">x</text>
+              <text x="60" y="495.8">0.0</text><text x="111.2" y="495.8">0.1</text><text x="162.4" y="495.8">0.2</text>
+              <text x="213.6" y="495.8">0.3</text><text x="264.8" y="495.8">0.4</text><text x="316" y="495.8">0.5</text>
+              <text x="367.2" y="495.8">0.6</text><text x="418.4" y="495.8">0.7</text><text x="469.6" y="495.8">0.8</text>
+            </g>
+            <g text-anchor="end">
+              <text x="20" y="251.4" font-style="italic">y</text>
+              <text x="52" y="481.8">0.0</text><text x="52" y="430.6">0.1</text><text x="52" y="379.4">0.2</text>
+              <text x="52" y="328.2">0.3</text><text x="52" y="277">0.4</text><text x="52" y="225.8">0.5</text>
+              <text x="52" y="174.6">0.6</text><text x="52" y="123.4">0.7</text><text x="52" y="72.2">0.8</text><text x="52" y="21">0.9</text>
+            </g>
+          </g>
+          <g id="dataset-group"></g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- 選択スペクトルの測定値と指標 -->
+    <div class="view-card expandable" id="spectrumDetailsCard">
+      <div class="card-label">
+        <span>選択スペクトル解析</span>
+        <span id="spectrumDetailsTitle" class="card-sub"></span>
+      </div>
+      <div id="spectrumDetails" class="spectrum-details">
+        <div class="analysis-empty">スペクトルを読み込んで一覧から選択してください。</div>
+      </div>
+    </div>
+
+  </section>
+</main>
+
+<!-- モーダル -->
+<div id="analysis-modal-overlay">
+  <div id="analysis-modal">
+    <button id="analysis-modal-close">&#x2715;</button>
+    <div id="analysis-modal-body"></div>
+  </div>
+</div>
+
+<script src="jp_colors.js"></script>
+<script src="cie1931.js"></script>
+<!-- 機能別モジュール（クラシックスクリプト・読み込み順に依存） -->
+<script src="js/utils.js?v=modal-drag-exportfix" defer></script>
+<script src="js/colorimetry.js?v=modal-drag-exportfix" defer></script>
+<script src="js/datasets.js?v=analysis-plots-1" defer></script>
+<script src="js/fluorometer.js?v=analysis-only" defer></script>
+<script src="js/render.js?v=cie-label-two-line-1" defer></script>
+<script src="js/figure.js?v=cie-label-two-line-1" defer></script>
+<script src="js/export.js?v=analysis-plots-1" defer></script>
+<script src="js/main.js?v=workspace-tabs-5" defer></script>
+</body>
+</html>
